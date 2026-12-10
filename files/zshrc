@@ -56,18 +56,22 @@ setopt AUTO_CD AUTO_PUSHD PUSHD_IGNORE_DUPS
 # 3. PLUGINS (Antidote Static Compilation)
 # ==========================================
 # Hardcoded path saves ~50-100ms over `$(brew --prefix)`
-source /opt/homebrew/opt/antidote/share/antidote/antidote.zsh
+# Guarded so a broken antidote install cannot stop the shell from starting.
+# `brew-repair` in the deploy restores the link.
+if [[ -r /opt/homebrew/opt/antidote/share/antidote/antidote.zsh ]]; then
+  source /opt/homebrew/opt/antidote/share/antidote/antidote.zsh
 
-zsh_plugins=${ZDOTDIR:-~}/.zsh_plugins.zsh
-zsh_plugins_txt=${ZDOTDIR:-~}/.zsh_plugins.txt
+  zsh_plugins=${ZDOTDIR:-~}/.zsh_plugins.zsh
+  zsh_plugins_txt=${ZDOTDIR:-~}/.zsh_plugins.txt
 
-# Re-bundle if .zsh is missing, .txt is newer, or the plugin cache is gone
-if [[ ! -f $zsh_plugins ]] || [[ $zsh_plugins_txt -nt $zsh_plugins ]] || \
-   [[ ! -d ~/Library/Caches/antidote ]]; then
-  antidote bundle < $zsh_plugins_txt >| $zsh_plugins
+  # Re-bundle if .zsh is missing, .txt is newer, or the plugin cache is gone
+  if [[ ! -f $zsh_plugins ]] || [[ $zsh_plugins_txt -nt $zsh_plugins ]] || \
+     [[ ! -d ~/Library/Caches/antidote ]]; then
+    antidote bundle < $zsh_plugins_txt >| $zsh_plugins
+  fi
+
+  source $zsh_plugins
 fi
-
-source $zsh_plugins
 
 # ==========================================
 # 4. AUTOCOMPLETION ENGINE (Bluefin Native)
@@ -86,18 +90,21 @@ zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
 # ==========================================
 # 5. TOOL INITIALIZATIONS
 # ==========================================
-eval "$(starship init zsh)"
-eval "$(zoxide init zsh --cmd cd)"
-eval "$(atuin init zsh)"
-eval "$(mise activate zsh)"
-eval "$(direnv hook zsh)"
-eval "$(tv init zsh)"
+# Each init runs only if its tool is on PATH. A missing tool then skips its
+# own line instead of printing "command not found" on every new shell.
+if command -v starship >/dev/null 2>&1; then eval "$(starship init zsh)"; fi
+if command -v zoxide >/dev/null 2>&1; then eval "$(zoxide init zsh --cmd cd)"; fi
+if command -v atuin >/dev/null 2>&1; then eval "$(atuin init zsh)"; fi
+if command -v mise >/dev/null 2>&1; then eval "$(mise activate zsh)"; fi
+if command -v direnv >/dev/null 2>&1; then eval "$(direnv hook zsh)"; fi
+if command -v tv >/dev/null 2>&1; then eval "$(tv init zsh)"; fi
 
 # Enable Kubectl autocompletion
-source <(kubectl completion zsh)
+if command -v kubectl >/dev/null 2>&1; then source <(kubectl completion zsh); fi
 
 # Explicit Atuin binding for Ctrl+R (Forces Atuin to override Television for history)
-bindkey '^r' _atuin_search_widget
+# Only bound when atuin is loaded, so the widget name exists.
+if command -v atuin >/dev/null 2>&1; then bindkey '^r' _atuin_search_widget; fi
 
 
 # ==========================================

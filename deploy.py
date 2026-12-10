@@ -214,6 +214,24 @@ CLI_FORMULAE = [
 ]
 
 # ============================================================
+# SECTION 0B: REPAIR BROKEN BREW LINKS
+# brew-repair fixes formulae whose links were lost, for example after an
+# interrupted `brew upgrade` left opt/antidote pointing at a missing Cellar
+# version. Then starship, zoxide, kubectl and the rest vanish from PATH and
+# every new shell breaks. It runs at import time, like cask-doctor, because
+# the repair must finish before any pyinfra fact reads brew state. It only
+# touches broken formulae, and it always exits 0, so it cannot block a deploy.
+# ============================================================
+_brew_repair = pathlib.Path(__file__).resolve().parent / "scripts" / "brew-repair.sh"
+_managed_formulae = [
+    f.split("/")[-1] if len(f.split("/")) == 3 else f
+    for f in CODING_FORMULAE + WORK_FORMULAE + CLI_FORMULAE
+]
+
+if "--dry" not in sys.argv:
+    subprocess.run(["bash", str(_brew_repair), *_managed_formulae], check=False)
+
+# ============================================================
 # SECTION 1: TAPS & TRUST
 # Both taps must be declared and trusted before any packages
 # from those taps are installed.
