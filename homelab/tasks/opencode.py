@@ -60,7 +60,6 @@ AGENT_USER = host.data.agent_user
 LAN_SUBNET = host.data.lan_subnet
 LAN_GATEWAY = host.data.lan_gateway
 
-SKILLS_SRC = REPO / "opencode-config" / "skills"
 SKILLS_DEST = "/opt/opencode-skills"
 CONFIG_DIR = "/etc/opencode"
 SECRETS_DIR = "/etc/opencode-secrets"
@@ -68,33 +67,6 @@ SECRETS_DIR = "/etc/opencode-secrets"
 # Skills that must never reach the server. A denylist, not an allowlist: a new
 # tracked skill then arrives without a plan edit.
 DENIED_SKILLS = ["pycharm"]
-
-
-def _gitignored_entries() -> list[str]:
-    """Return top-level skill names that only exist on the laptop.
-
-    The org skills live in the private repository now, but their names stay in
-    .gitignore. The deploy copies from the laptop disk, so it skips any stray
-    untracked copy by name. Only skills that are in git reach the server this way.
-    """
-    result = subprocess.run(
-        ["git", "-C", str(REPO), "ls-files", "--others", "--ignored", "--directory", "--exclude-standard"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    prefix = "opencode-config/skills/"
-    names = []
-    for line in result.stdout.splitlines():
-        entry = line.strip().removesuffix("/")
-        if not entry.startswith(prefix):
-            continue
-        name = entry.removeprefix(prefix)
-        # Nested entries are covered by their top-level folder.
-        if "/" in name:
-            continue
-        names.append(name)
-    return names
 
 
 # ------------------------------------------------------------
@@ -114,29 +86,11 @@ files.directory(
 # 2. Skills
 # Root-owned copy. The agent cannot edit its own instructions.
 # ------------------------------------------------------------
-if SKILLS_SRC.is_dir():
-    _ignored = _gitignored_entries()
-    _ignored_dirs = [name for name in _ignored if (SKILLS_SRC / name).is_dir()]
-    _ignored_files = [name for name in _ignored if not (SKILLS_SRC / name).is_dir()]
-    files.sync(
-        name="Sync the tracked skills",
-        src=str(SKILLS_SRC),
-        dest=SKILLS_DEST,
-        delete=True,
-        exclude=[*_ignored_files, ".DS_Store"],
-        exclude_dir=[*DENIED_SKILLS, *_ignored_dirs],
-        # The agent user must read the skills, so the folders and files stay world-readable.
-        mode="644",
-        dir_mode="755",
-        _sudo=True,
-    )
-    logger.info(
-        "Skills synced to %s, skipped: %s",
-        SKILLS_DEST,
-        ", ".join([*DENIED_SKILLS, *_ignored]),
-    )
-else:
-    logger.warning("No skills source at %s. Skipping the skill sync.", SKILLS_SRC)
+# opencode-sync is the only writer of the skills, like it is for the config. It
+# copies them from git main with rsync, which keeps the file modes from git. The
+# deploy runs opencode-sync in section 3. A second copy from the laptop disk here
+# set every file to 644 and opencode-sync set the scripts back to 755, so each
+# deploy reported a change.
 
 # The org skills used to be copied from the laptop disk. Now they come from the
 # private repository, and opencode-sync writes them to /opt/opencode-private-skills.
