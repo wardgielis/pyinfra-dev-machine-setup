@@ -6,13 +6,25 @@ unit: a restart kills the running session, so the restart stays manual and only
 happens in a deploy.
 """
 
-from pyinfra import host
+from pyinfra import host, logger
 from pyinfra.facts.server import Command
-from pyinfra.operations import files, server, systemd
+from pyinfra.operations import files, python, server, systemd
 from pyinfra.operations.util import any_changed
 
 REPO_URL = "https://codeberg.org/wardgielis/pyinfra-dev-machine-setup.git"
 CLONE = "/srv/opencode-src"
+
+# The private skills. Root reads them with a read-only GitHub deploy key. The key
+# and the host keys sit in their own files, so the root known_hosts stays untouched.
+PRIVATE_REPO_URL = "git@github.com:wardgielis/opencode-private-skills.git"
+PRIVATE_CLONE = "/srv/opencode-private-skills"
+PRIVATE_SKILLS_DEST = "/opt/opencode-private-skills"
+DEPLOY_KEY = "/root/.ssh/opencode-private-skills"
+GITHUB_KNOWN_HOSTS = "/root/.ssh/github_known_hosts"
+# opencode-sync uses the same command. Keep the two in step.
+PRIVATE_GIT_SSH = (
+    f"ssh -i {DEPLOY_KEY} -o IdentitiesOnly=yes -o UserKnownHostsFile={GITHUB_KNOWN_HOSTS} -o StrictHostKeyChecking=yes"
+)
 
 # ------------------------------------------------------------
 # 1. Root-owned clone of the public repository
@@ -41,6 +53,78 @@ if _owner.strip() not in ("", "root"):
         commands=[f"chown -R root:root {CLONE}"],
         _sudo=True,
     )
+
+# ------------------------------------------------------------
+# 1b. Root-owned clone of the private skills repository
+# GitHub must hold the public key as a read-only deploy key before the clone can
+# work. The first run prints the key and skips the clone. Run the phase again
+# after you add the key.
+# ------------------------------------------------------------
+files.directory(
+    name="Create /root/.ssh",
+    path="/root/.ssh",
+    user="root",
+    group="root",
+    mode="0700",
+    _sudo=True,
+)
+
+DEPLOY_KEY_HINT = "Add this key as a read-only deploy key on github.com/wardgielis/opencode-private-skills: %s"
+
+# The public key is not a secret. Print it on every run, so it is easy to find.
+_public_key = host.get_fact(Command, command=f"cat {DEPLOY_KEY}.pub 2>/dev/null || true", _sudo=True) or ""
+
+if _public_key.strip():
+    logger.info(DEPLOY_KEY_HINT, _public_key.strip())
+else:
+    _new_key = server.shell(
+        name="Create the deploy key for the private skills",
+        commands=[
+            f'ssh-keygen -q -t ed25519 -N "" -C opencode-private-skills@briareus -f {DEPLOY_KEY}',
+            f"cat {DEPLOY_KEY}.pub",
+        ],
+        _sudo=True,
+    )
+
+    def _log_new_public_key() -> None:
+        """Print the new deploy key after the deploy created it."""
+        logger.info(DEPLOY_KEY_HINT, _new_key.stdout.strip())
+
+    python.call(name="Print the new deploy key for GitHub", function=_log_new_public_key)
+
+# GitHub's published host keys, checked against the fingerprints on docs.github.com.
+# A fresh ssh-keyscan would trust whatever answers.
+files.put(
+    name="Install the GitHub host keys for root",
+    src="files/github_known_hosts",
+    dest=GITHUB_KNOWN_HOSTS,
+    user="root",
+    group="root",
+    mode="0644",
+    _sudo=True,
+)
+
+_private_clone = host.get_fact(Command, command=f"test -d {PRIVATE_CLONE}/.git && echo yes || true")
+
+if not _private_clone:
+    # The clone fails until GitHub knows the deploy key. That must not stop the
+    # rest of the deploy, so the error is only a warning.
+    server.shell(
+        name="Clone the private skills repository",
+        commands=[f"git clone --quiet --branch main {PRIVATE_REPO_URL} {PRIVATE_CLONE}"],
+        _env={"GIT_SSH_COMMAND": PRIVATE_GIT_SSH},
+        _sudo=True,
+        _ignore_errors=True,
+    )
+
+files.directory(
+    name="Create the private skills folder for the sync",
+    path=PRIVATE_SKILLS_DEST,
+    user="root",
+    group="root",
+    mode="0755",
+    _sudo=True,
+)
 
 # ------------------------------------------------------------
 # 2. The sync script and the pending-change notice

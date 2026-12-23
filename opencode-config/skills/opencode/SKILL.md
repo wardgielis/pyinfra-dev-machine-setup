@@ -2,7 +2,7 @@
 name: opencode
 description: Use when editing or managing opencode in this repo — configuration (files/opencode_config.jsonc), plugins (opencode-config/plugins/), AGENTS.md (files/opencode_agents_core.md and files/opencode_agents_laptop.md), or skills (opencode-config/skills/). Covers the repo-to-live file map, the repo-first editing rule, deploy.py Section 8 sync, and the skill authoring workflow (frontmatter, naming, lifecycle, size, vendoring, validation). For generic opencode configuration (schema, agents, permissions, MCP, plugin API) use the upstream docs.
 metadata:
-  review_after: "2026-12-07"
+  review_after: "2027-01-23"
   docs_url: "https://opencode.ai/docs/skills/"
 ---
 
@@ -28,7 +28,8 @@ This skill is the operating manual for managing **opencode itself in this repo**
 | Plugins | `opencode-config/plugins/<id>/` | `~/.config/opencode/plugins/<id>/` | `files.sync` + `npm install` |
 | Plugin deps | `opencode-config/package.json` | `~/.config/opencode/package.json` | `files.put` + `npm install` |
 | AGENTS.md | `files/opencode_agents_core.md` + `files/opencode_agents_laptop.md` | `~/.config/opencode/AGENTS.md` | `files.put` (rendered) |
-| Skills | `opencode-config/skills/<name>/SKILL.md` | loaded via the config `skills` array (no copy) | none — read live from repo |
+| Skills (public) | `opencode-config/skills/<name>/SKILL.md` | loaded via the config `skills` array (no copy) | none — read live from repo |
+| Skills (private) | `skills/<name>/SKILL.md` in github.com/wardgielis/opencode-private-skills | `~/dev/opencode-private-skills/skills`, second entry in the `skills` array | deploy.py Section 8 clones or pulls `--ff-only` |
 
 Key details:
 
@@ -72,7 +73,7 @@ skills, MCP servers and compaction.
 
 ### Where skills live (single source of truth)
 
-- **Repo path**: `opencode-config/skills/<name>/SKILL.md` — the only location we author skills in. It is registered through the config `skills` array, which has the highest precedence.
+- **Repo path**: `opencode-config/skills/<name>/SKILL.md` for public skills, and `skills/<name>/SKILL.md` in the private repo github.com/wardgielis/opencode-private-skills for org and personal skills. These are the only locations we author skills in. Both are registered through the config `skills` array, which has the highest precedence. Skill names must be unique across the two repos.
 - **opencode reads more than that.** V2 also discovers `~/.claude/skills` and `~/.agents/skills` (global compatibility sources, lowest precedence), `~/.config/opencode/skills`, and project `.opencode/skills` / `.claude/skills` / `.agents/skills`. Claude Desktop syncs skills into `~/.claude/skills/synced/`, so they show up in `<available_skills>` too.
 - **Duplicate IDs are deterministic, not random**: the source registered later wins, so a repo skill overrides a same-ID skill from `~/.claude/skills`. Keep IDs unique anyway, to avoid surprises.
 - **Hide skills you do not want** with `skill.use` deny policies in `files/opencode_config.jsonc` (action `skill.use`; the older `skill` action name is rejected by the schema). Claude-app-only skills (browser panes, computer use, Docs and Drive connectors, memory import) are denied there.
@@ -93,7 +94,7 @@ skills, MCP servers and compaction.
 ### Lifecycle: generic vs org-specific
 
 - **Generic skills** (public, safe for anyone): commit them — the repo is public and mirrors to GitHub.
-- **Org-specific skills** (internal infrastructure, workspace URLs, org names, credentials): add the directory path to the repo's `.gitignore`, then remind the user to copy it to their SSD backup. Deleting the repo copy loses it permanently since it's untracked.
+- **Org-specific and personal skills** (internal infrastructure, workspace URLs, org names): put them in the private repo github.com/wardgielis/opencode-private-skills under `skills/<name>/SKILL.md`, on a branch, through a pull request. Never in this public repo. The config reads them from `${OPENCODE_PRIVATE_SKILLS_PATH}` (laptop `~/dev/opencode-private-skills/skills`, server `/opt/opencode-private-skills`, synced daily from main by `opencode-sync`). Never put a secret in any skill. The six old org skill names stay in `.gitignore` as a guard.
 
 ### Vendored skills
 

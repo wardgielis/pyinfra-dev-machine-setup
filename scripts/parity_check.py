@@ -2,7 +2,8 @@
 
 It checks four things and prints every difference:
 
-    skills    the folder names in the laptop skills folder and on the server
+    skills    the folder names in the laptop skills folders and on the server,
+              public and private
     mcp       the MCP server names in the rendered configs
     config    the hash of the server config against a fresh render from this tree
     agents    the hash of the shared AGENTS core against the server AGENTS.md start
@@ -66,8 +67,39 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
+def list_skill_names(folder: Path) -> set[str]:
+    """Return the skill folder names in a laptop folder.
+
+    Args:
+        folder: Folder that holds one directory per skill.
+
+    Returns:
+        The folder names, without the ignored names.
+    """
+    return {path.name for path in folder.iterdir() if path.is_dir() and path.name not in IGNORED_SKILL_NAMES}
+
+
+def compare_skill_sets(laptop: set[str], server: set[str], label: str) -> list[str]:
+    """Compare two sets of skill names.
+
+    Args:
+        laptop: Skill names on the laptop.
+        server: Skill names on the server.
+        label: Word that names the skill kind in the output, for example private.
+
+    Returns:
+        One line per difference.
+    """
+    lines = [f"{label} only on the laptop: {name}" for name in sorted(laptop - server)]
+    lines += [f"{label} only on the server: {name}" for name in sorted(server - laptop)]
+    return lines
+
+
 def check_skills(host: str) -> list[str]:
-    """Compare the skill folder names.
+    """Compare the skill folder names, public and private.
+
+    A missing private clone on the laptop prints a warning. It is not a difference,
+    because a fresh laptop may not have the clone yet.
 
     Args:
         host: The user and host for ssh.
@@ -75,13 +107,18 @@ def check_skills(host: str) -> list[str]:
     Returns:
         One line per difference.
     """
-    laptop_folder = Path(opencode_config.skills_path("laptop"))
-    laptop = {
-        path.name for path in laptop_folder.iterdir() if path.is_dir() and path.name not in IGNORED_SKILL_NAMES
-    } - LAPTOP_ONLY_SKILLS
+    laptop = list_skill_names(Path(opencode_config.skills_path("laptop"))) - LAPTOP_ONLY_SKILLS
     server = set(ssh(host, "ls -1 /opt/opencode-skills").split()) - IGNORED_SKILL_NAMES
-    lines = [f"skill only on the laptop: {name}" for name in sorted(laptop - server)]
-    lines += [f"skill only on the server: {name}" for name in sorted(server - laptop)]
+    lines = compare_skill_sets(laptop, server, "skill")
+
+    private_folder = Path(opencode_config.private_skills_path("laptop"))
+    if not private_folder.is_dir():
+        print(f"warning: no private skills folder at {private_folder}, skipping the private skills", file=sys.stderr)
+        return lines
+    private_laptop = list_skill_names(private_folder)
+    server_folder = opencode_config.PRIVATE_SKILLS_PATHS["server"]
+    private_server = set(ssh(host, f"ls -1 {server_folder} 2>/dev/null || true").split()) - IGNORED_SKILL_NAMES
+    lines += compare_skill_sets(private_laptop, private_server, "private skill")
     return lines
 
 

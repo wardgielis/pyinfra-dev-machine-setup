@@ -17,6 +17,13 @@ fi
 echo "==> python: compile every module"
 python3 -m compileall -q -x '(\.venv|node_modules)' . >/dev/null
 
+echo "==> shellcheck: the server scripts"
+if command -v shellcheck >/dev/null 2>&1; then
+    shellcheck homelab/files/opencode-sync homelab/files/codeberg-pr
+else
+    echo "shellcheck is not installed, skipping the shell scripts" >&2
+fi
+
 echo "==> opencode config: render both targets and compare"
 python3 scripts/opencode_config.py --check-drift
 

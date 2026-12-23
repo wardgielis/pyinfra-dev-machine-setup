@@ -179,6 +179,7 @@ CLI_FORMULAE = [
     "lazygit",         # TUI for Git
     "git-delta",       # Syntax-highlighted diffs (integrates with git, lazygit, bat)
     "gitleaks",        # Scan repos for accidentally committed secrets
+    "shellcheck",      # Lint shell scripts (scripts/ci.sh runs it)
     "git-filter-repo", # Rewrite/clean git history (remove files, sensitive data)
     "gh",         # GitHub CLI
     "glab",       # GitLab CLI
@@ -430,6 +431,29 @@ _deploy_dir = str(pathlib.Path(__file__).resolve().parent)
 os.environ.setdefault(
     "OPENCODE_SKILLS_PATH",
     os.path.join(_deploy_dir, "opencode-config", "skills"),
+)
+# The org skills and personal skills live in the private repository
+# github.com/wardgielis/opencode-private-skills. The config reads them from a clone.
+os.environ.setdefault(
+    "OPENCODE_PRIVATE_SKILLS_PATH",
+    os.path.expanduser("~/dev/opencode-private-skills/skills"),
+)
+_private_skills_clone = os.path.expanduser("~/dev/opencode-private-skills")
+
+# Clone the private skills once, then fast-forward it on every deploy. The SSH key
+# comes from the Bitwarden agent. A failed pull (local changes, no network, a locked
+# vault) only prints a warning, because the old skills still work.
+server.shell(
+    name="Clone or update the private OpenCode skills",
+    commands=[
+        f'if [ ! -d "{_private_skills_clone}/.git" ]; then '
+        f'mkdir -p "$(dirname "{_private_skills_clone}")" && '
+        f'git clone --quiet git@github.com:wardgielis/opencode-private-skills.git "{_private_skills_clone}" '
+        f'|| echo "WARNING: could not clone the private skills. Check the SSH key in Bitwarden." >&2; '
+        f'elif ! git -C "{_private_skills_clone}" pull --quiet --ff-only; then '
+        f'echo "WARNING: could not update {_private_skills_clone}. Check for local changes or the network." >&2; '
+        "fi",
+    ],
 )
 # PyCharm's built-in MCP server (Settings > Tools > MCP Server). It is enabled per IDE
 # *installation* (options/mcpServer.xml, application-level), so one entry serves every

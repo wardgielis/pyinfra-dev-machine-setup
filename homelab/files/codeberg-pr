@@ -1,0 +1,51 @@
+#!/bin/sh
+# Open a pull request on Codeberg for the current branch.
+#
+# Usage: codeberg-pr TITLE [BODY_FILE] [BASE]
+#
+# Run it inside a clone of a Codeberg repository, after you push the branch.
+# BASE is main when you leave it out. The token comes from CODEBERG_TOKEN and is
+# never printed. The script prints the URL of the new pull request.
+set -eu
+
+API=https://codeberg.org/api/v1
+
+if [ "$#" -lt 1 ]; then
+    echo "usage: codeberg-pr TITLE [BODY_FILE] [BASE]" >&2
+    exit 2
+fi
+if [ -z "${CODEBERG_TOKEN:-}" ]; then
+    echo "CODEBERG_TOKEN is not set" >&2
+    exit 1
+fi
+
+title=$1
+body_file=${2:-}
+base=${3:-main}
+head=$(git rev-parse --abbrev-ref HEAD)
+if [ "$head" = "$base" ]; then
+    echo "you are on $base. Create a feature branch first." >&2
+    exit 1
+fi
+
+# Remove the host part of the origin URL, so only owner/repo is left. Example:
+# https://codeberg.org/wardgielis/pyinfra-dev-machine-setup.git
+url=$(git remote get-url origin)
+repo=$(printf '%s\n' "$url" | sed -E 's#^(https://codeberg\.org/|ssh://git@codeberg\.org/|git@codeberg\.org:)##; s#\.git$##')
+if [ "$repo" = "$url" ]; then
+    echo "origin is not a Codeberg URL: $url" >&2
+    exit 1
+fi
+
+body=""
+if [ -n "$body_file" ]; then
+    body=$(cat "$body_file")
+fi
+
+payload=$(jq -n --arg title "$title" --arg body "$body" --arg head "$head" --arg base "$base" \
+    '{title: $title, body: $body, head: $head, base: $base}')
+
+# The header comes from standard input, so the token is not in the process list.
+printf 'Authorization: token %s\n' "$CODEBERG_TOKEN" \
+    | curl -fsS -X POST -H @- -H "Content-Type: application/json" --data "$payload" "$API/repos/$repo/pulls" \
+    | jq -r '.html_url'

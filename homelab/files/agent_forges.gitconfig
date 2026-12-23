@@ -1,0 +1,9 @@
+# Managed by the homelab deploy. Included from ~/.gitconfig of the agent user.
+# Git gets the tokens from the environment of the OpenCode service, so this file
+# holds no secret. The empty helper line clears any helper from other files.
+[credential "https://github.com"]
+	helper =
+	helper = !/home/linuxbrew/.linuxbrew/bin/gh auth git-credential
+[credential "https://codeberg.org"]
+	helper =
+	helper = "!f() { test \"$1\" = get || exit 0; echo username=wardgielis; echo \"password=$CODEBERG_TOKEN\"; }; f"

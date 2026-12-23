@@ -49,6 +49,15 @@ SKILLS_PATHS = {
     "server": "/opt/opencode-skills",
 }
 
+# The private skills come from github.com/wardgielis/opencode-private-skills. The
+# laptop reads its own clone. The server reads a copy that opencode-sync writes.
+PRIVATE_SKILLS_ANCHOR = "${OPENCODE_PRIVATE_SKILLS_PATH}"
+
+PRIVATE_SKILLS_PATHS = {
+    "laptop": str(Path.home() / "dev" / "opencode-private-skills" / "skills"),
+    "server": "/opt/opencode-private-skills",
+}
+
 # Entries that exist on one target only. The drift check allows exactly these.
 LAPTOP_ONLY_MCP = {"pycharm"}
 
@@ -72,7 +81,9 @@ MCP_SECRET_VARIABLES = (
 )
 
 # Tokens that tools read from the environment but that the config never names.
-OTHER_SERVER_VARIABLES = ("GITLAB_TOKEN", "JIRA_API_TOKEN")
+# GITHUB_TOKEN is for gh and the private skills repository. CODEBERG_TOKEN is for git
+# and tea on the public pyinfra-dev-machine-setup repository.
+OTHER_SERVER_VARIABLES = ("GITLAB_TOKEN", "JIRA_API_TOKEN", "GITHUB_TOKEN", "CODEBERG_TOKEN")
 
 # Every variable the deploy must write to the server secrets file for the MCP
 # servers and tools. The drift check fails when the server config names a
@@ -137,6 +148,20 @@ def skills_path(target: str) -> str:
     if target == "laptop" and os.environ.get("OPENCODE_SKILLS_PATH"):
         return os.environ["OPENCODE_SKILLS_PATH"]
     return SKILLS_PATHS[target]
+
+
+def private_skills_path(target: str) -> str:
+    """Return the private skills folder for a target.
+
+    Args:
+        target: Either laptop or server.
+
+    Returns:
+        The absolute private skills path that goes into the rendered config.
+    """
+    if target == "laptop" and os.environ.get("OPENCODE_PRIVATE_SKILLS_PATH"):
+        return os.environ["OPENCODE_PRIVATE_SKILLS_PATH"]
+    return PRIVATE_SKILLS_PATHS[target]
 
 
 def indent_after_first_line(text: str, spaces: int) -> str:
@@ -222,7 +247,12 @@ def render(target: str) -> str:
 
     for name, anchor in ANCHORS.items():
         text = text.replace(anchor, render_fragment(target, name))
-    return string.Template(text).substitute({"OPENCODE_SKILLS_PATH": skills_path(target)})
+    return string.Template(text).substitute(
+        {
+            "OPENCODE_SKILLS_PATH": skills_path(target),
+            "OPENCODE_PRIVATE_SKILLS_PATH": private_skills_path(target),
+        }
+    )
 
 
 AGENTS_CORE = REPO / "files" / "opencode_agents_core.md"
@@ -278,14 +308,17 @@ def check_drift() -> list[str]:
     for anchor in ANCHORS.values():
         if template.count(anchor) != 1:
             problems.append(f"the template must hold {anchor} exactly once")
-    if SKILLS_ANCHOR not in template:
-        problems.append(f"the template must hold {SKILLS_ANCHOR}")
+    for anchor in (SKILLS_ANCHOR, PRIVATE_SKILLS_ANCHOR):
+        if anchor not in template:
+            problems.append(f"the template must hold {anchor}")
 
     normalized = {}
     for target in ("laptop", "server"):
         text = render(target)
         for name, anchor in ANCHORS.items():
             text = text.replace(render_fragment(target, name), anchor)
+        # Replace the private path first, in case the public path is part of it.
+        text = text.replace(private_skills_path(target), PRIVATE_SKILLS_ANCHOR)
         text = text.replace(skills_path(target), SKILLS_ANCHOR)
         normalized[target] = text
 

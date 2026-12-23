@@ -73,8 +73,9 @@ DENIED_SKILLS = ["pycharm"]
 def _gitignored_entries() -> list[str]:
     """Return top-level skill names that only exist on the laptop.
 
-    The org skills are gitignored, so the git clone never holds them. The deploy
-    copies from the laptop disk, so it must skip them by name.
+    The org skills live in the private repository now, but their names stay in
+    .gitignore. The deploy copies from the laptop disk, so it skips any stray
+    untracked copy by name. Only skills that are in git reach the server this way.
     """
     result = subprocess.run(
         ["git", "-C", str(REPO), "ls-files", "--others", "--ignored", "--directory", "--exclude-standard"],
@@ -136,12 +137,26 @@ if SKILLS_SRC.is_dir():
     )
 else:
     logger.warning("No skills source at %s. Skipping the skill sync.", SKILLS_SRC)
-    _ignored_dirs = []
 
-# The private skills exist only on the laptop disk, so git never holds them. Copy
-# each one by itself, so the tracked sync above and the daily sync on the server
-# never delete them. The list file tells the server sync which names to leave alone.
-_private_skills = sorted(_ignored_dirs)
+# The org skills used to be copied from the laptop disk. Now they come from the
+# private repository, and opencode-sync writes them to /opt/opencode-private-skills.
+# Remove the old copies, so no skill name exists twice.
+MOVED_SKILLS = [
+    "naturalis-opentofu",
+    "naturalis-terraform-pitfalls",
+    "biocloud-databricks",
+    "biocloud-pyinfra",
+    "naturalis-kubernetes",
+    "aws-cli",
+]
+
+for _skill in MOVED_SKILLS:
+    files.directory(
+        name=f"Remove the old copy of {_skill} from {SKILLS_DEST}",
+        path=f"{SKILLS_DEST}/{_skill}",
+        present=False,
+        _sudo=True,
+    )
 
 files.directory(
     name="Create the system config folder",
@@ -150,26 +165,15 @@ files.directory(
     _sudo=True,
 )
 
+# opencode-sync runs rsync with --delete on the public skills. This list names the
+# folders it must leave alone. Only the denied skills remain in it.
 files.put(
     name="Write the private skills list for the server sync",
-    src=io.StringIO("".join(f"{name}/\n" for name in [*DENIED_SKILLS, *_private_skills])),
+    src=io.StringIO("".join(f"{name}/\n" for name in DENIED_SKILLS)),
     dest=f"{CONFIG_DIR}/private-skills.list",
     mode="0644",
     _sudo=True,
 )
-
-for _skill in _private_skills:
-    files.sync(
-        name=f"Copy the private skill {_skill}",
-        src=str(SKILLS_SRC / _skill),
-        dest=f"{SKILLS_DEST}/{_skill}",
-        delete=True,
-        exclude=["*.pyc", ".DS_Store"],
-        exclude_dir=["__pycache__"],
-        mode="644",
-        dir_mode="755",
-        _sudo=True,
-    )
 
 
 # ------------------------------------------------------------
@@ -228,6 +232,57 @@ files.put(
     user=AGENT_USER,
     group=AGENT_USER,
     mode="0600",
+    _sudo=True,
+)
+
+# Git over HTTPS for the agent. GitHub (the private skills) goes through gh, which
+# reads GITHUB_TOKEN. Codeberg (pyinfra-dev-machine-setup) reads CODEBERG_TOKEN. Both
+# tokens come from the service environment, so the file holds no secret. The agent
+# pushes feature branches and opens pull requests. The owner merges.
+files.directory(
+    name="Create the agent git config folder",
+    path=f"/home/{AGENT_USER}/.config/git",
+    user=AGENT_USER,
+    group=AGENT_USER,
+    mode="0755",
+    _sudo=True,
+)
+
+files.put(
+    name="Write the agent git credentials for GitHub and Codeberg",
+    src="files/agent_forges.gitconfig",
+    dest=f"/home/{AGENT_USER}/.config/git/forges.gitconfig",
+    user=AGENT_USER,
+    group=AGENT_USER,
+    mode="0644",
+    _sudo=True,
+)
+
+files.file(
+    name="Make sure the agent has a gitconfig",
+    path=f"/home/{AGENT_USER}/.gitconfig",
+    user=AGENT_USER,
+    group=AGENT_USER,
+    mode="0644",
+    present=True,
+    _sudo=True,
+)
+
+files.block(
+    name="Include the forge credentials in the agent gitconfig",
+    path=f"/home/{AGENT_USER}/.gitconfig",
+    content=f"[include]\n\tpath = /home/{AGENT_USER}/.config/git/forges.gitconfig\n",
+    marker="# {mark} FORGE CREDENTIALS MANAGED BY PYINFRA",
+    present=True,
+    _sudo=True,
+    _sudo_user=AGENT_USER,
+)
+
+files.put(
+    name="Install the codeberg-pr helper",
+    src="files/codeberg-pr",
+    dest="/usr/local/bin/codeberg-pr",
+    mode="0755",
     _sudo=True,
 )
 

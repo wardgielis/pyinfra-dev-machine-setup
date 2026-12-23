@@ -317,9 +317,71 @@ Accepted exceptions to the guard rule for `server.shell`: the sync run and the
 marker-based restart always report a change. Their commands do nothing when there
 is nothing to do.
 
-The private skills (the ones git does not hold) are copied by the deploy and listed
-in `/etc/opencode/private-skills.list`. The sync reads that list, so it never deletes
-them.
+`/etc/opencode/private-skills.list` names the skill folders that the sync must not
+delete in `/opt/opencode-skills`. Today it holds only the denied skills. The private
+skills have their own folder, see "Private skills".
+
+## Private skills
+
+The org skills and personal skills live in the private repository
+github.com/wardgielis/opencode-private-skills, in `skills/<name>/SKILL.md`. The
+config has two skills paths: the public skills and the private skills.
+
+- Laptop: `deploy.py` Section 8 clones the repository to
+  `~/dev/opencode-private-skills`, or pulls it with `--ff-only`. A failed pull only
+  prints a warning. The SSH key comes from the Bitwarden agent.
+- Server: `opencode-sync` (as root) pulls main into `/srv/opencode-private-skills`
+  with a read-only deploy key, then copies `skills/` to `/opt/opencode-private-skills`.
+  The agent cannot see `/srv`.
+- Deploy key: `/root/.ssh/opencode-private-skills`, made once by the sync phase. The
+  sync phase prints the public key. Add it on GitHub under Settings, Deploy keys, with
+  the title briareus-sync and "Allow write access" off. The GitHub host keys are in
+  `/root/.ssh/github_known_hosts`, copied from docs.github.com.
+- Agent token: `GITHUB_TOKEN` in `homelab/.env`. A fine-grained token named
+  opencode-briareus, for this one repository only, with Contents and Pull requests
+  read and write and Metadata read. It expires after one year. Keep a calendar
+  reminder and a copy in Bitwarden.
+
+Flow for a change: the agent clones the repository into `/home/agent/dev`, works on a
+branch and opens a pull request with `gh`. You review and merge it. The next sync
+(04:10, or `sudo /usr/local/bin/opencode-sync`) copies main to the server. New skills
+show up in a new session.
+
+Known limit: GitHub Free has no branch protection for a private repository. The token
+can push to main, so only the agent rules stop it. GitHub Pro adds the protection.
+
+First setup, in this order:
+
+1. Run `PHASE=sync`. Copy the printed public key.
+2. Add the key on GitHub as a read-only deploy key.
+3. Put `GITHUB_TOKEN` and `CODEBERG_TOKEN` in `homelab/.env`.
+4. Run `PHASE=opencode` at a quiet moment. The secrets change, so the service restarts
+   and every session ends.
+5. Run `sudo /usr/local/bin/opencode-sync` and check that the exit code is 0.
+
+## Codeberg for the agent
+
+The agent can propose changes to pyinfra-dev-machine-setup itself: the laptop deploy,
+this server and the OpenCode setup. It clones
+https://codeberg.org/wardgielis/pyinfra-dev-machine-setup into `/home/agent/dev`,
+pushes a feature branch over HTTPS and opens a pull request with `codeberg-pr`. You
+review and merge on Codeberg. Then:
+
+- Config, AGENTS.md and public skills reach the server at the next sync.
+- Changes to `homelab/tasks` need a deploy from the laptop.
+- Changes for the laptop need `git pull` and `uv run pyinfra @local deploy.py`.
+
+Token: `CODEBERG_TOKEN` in `homelab/.env`. Make it on Codeberg under Settings,
+Applications, Access tokens, with the scopes write:repository, write:issue and
+read:user. Git reads it through the credential helper in
+`/home/agent/.config/git/forges.gitconfig`, so no file holds the token.
+
+Risk: the token belongs to your own account. Codeberg cannot limit it to one
+repository, and with it the agent could merge its own pull request. That repository
+sets the agent permissions and its AGENTS.md, so a merge to main changes the agent
+at the next sync. Protect main on Codeberg (Settings, Branches: no direct push), and
+check every pull request from the agent before you merge it. A separate Codeberg
+account with Write access only on this repository removes the risk.
 
 ## Check that the server matches the laptop
 

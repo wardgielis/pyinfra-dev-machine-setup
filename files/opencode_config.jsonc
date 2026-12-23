@@ -23,7 +23,9 @@
   "mcp": {
     "servers": ${OPENCODE_MCP_SERVERS}
   },
-  "skills": ["${OPENCODE_SKILLS_PATH}"],
+  // Public skills from this repository, then the private skills from
+  // github.com/wardgielis/opencode-private-skills.
+  "skills": ["${OPENCODE_SKILLS_PATH}", "${OPENCODE_PRIVATE_SKILLS_PATH}"],
   // Always in the system prompt, so neither skill depends on the agent loading it.
   // Caveman sets the voice of chat replies. Plain-english sets the voice of everything
   // written to files or shared: code, docstrings, comments, commits, MR text, docs.

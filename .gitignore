@@ -167,7 +167,8 @@ cython_debug/
 .DS_Store
 homelab/pyinfra-debug.log
 pyinfra-debug.log
-# Org-specific OpenCode skills — sensitive internal content, backed up to SSD
+# Org-specific OpenCode skills. They live in github.com/wardgielis/opencode-private-skills.
+# Keep these lines, so a stray copy can never be committed to this public repository.
 opencode-config/skills/naturalis-opentofu/
 opencode-config/skills/naturalis-terraform-pitfalls/
 opencode-config/skills/biocloud-databricks/

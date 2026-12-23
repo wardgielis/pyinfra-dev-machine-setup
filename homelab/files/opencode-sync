@@ -1,5 +1,6 @@
 #!/bin/sh
 # Pull the homelab repository and sync the OpenCode config, AGENTS.md and skills.
+# Then pull the private skills repository and sync its skills.
 #
 # This script is the only writer of /etc/opencode/opencode.jsonc and
 # /etc/opencode/AGENTS.md. It runs as root from opencode-sync.timer and from the
@@ -17,6 +18,14 @@ AGENTS="$CONFIG_DIR/AGENTS.md"
 # each with a trailing slash. Without it a --delete would remove the private skills.
 PRIVATE_LIST="$CONFIG_DIR/private-skills.list"
 MARKER=/run/opencode-config-pending
+# The private skills come from a second, private repository on GitHub. Root reads
+# it with a read-only deploy key. homelab/tasks/opencode_sync.py creates the key
+# and the host key file, and uses the same ssh command.
+PRIVATE_REPO=/srv/opencode-private-skills
+PRIVATE_URL=git@github.com:wardgielis/opencode-private-skills.git
+PRIVATE_SKILLS_DEST=/opt/opencode-private-skills
+GIT_SSH_COMMAND="ssh -i /root/.ssh/opencode-private-skills -o IdentitiesOnly=yes -o UserKnownHostsFile=/root/.ssh/github_known_hosts -o StrictHostKeyChecking=yes"
+export GIT_SSH_COMMAND
 
 notify_fail() {
     /usr/local/bin/homelab-notify "opencode-sync: $1"
@@ -74,10 +83,44 @@ if [ "$_changed" = 1 ]; then
     logger -t opencode-sync "config differs from git, restart the service to apply"
 fi
 
+# The private skills. This runs after the config, so a GitHub problem never blocks
+# a config change from the public repository. The first clone happens here too
+# when the deploy could not clone, for example before the deploy key was on GitHub.
+if [ ! -d "$PRIVATE_REPO/.git" ]; then
+    if ! git clone --quiet --branch main "$PRIVATE_URL" "$PRIVATE_REPO"; then
+        notify_fail "private skills clone failed, is the deploy key on GitHub?"
+        exit 1
+    fi
+fi
+
+if [ -n "$(git -C "$PRIVATE_REPO" status --porcelain)" ]; then
+    notify_fail "dirty tree in $PRIVATE_REPO"
+    echo "dirty tree in $PRIVATE_REPO" >&2
+    exit 1
+fi
+
+if ! git -C "$PRIVATE_REPO" fetch --quiet origin main; then
+    notify_fail "private skills fetch failed"
+    exit 1
+fi
+
+if ! git -C "$PRIVATE_REPO" pull --ff-only --quiet origin main; then
+    notify_fail "private skills pull was not a fast-forward"
+    exit 1
+fi
+
+mkdir -p "$PRIVATE_SKILLS_DEST"
+if ! rsync -a --delete --exclude=.DS_Store "$PRIVATE_REPO/skills/" "$PRIVATE_SKILLS_DEST/"; then
+    notify_fail "private skills rsync failed"
+    exit 1
+fi
+
 # One journal line per skill whose review date has passed.
-python3 "$REPO/scripts/opencode_config.py" --report-review-dates "$SKILLS_DEST" \
-    | while IFS= read -r _line; do
-        logger -t opencode-sync "$_line"
-    done
+for _skills in "$SKILLS_DEST" "$PRIVATE_SKILLS_DEST"; do
+    python3 "$REPO/scripts/opencode_config.py" --report-review-dates "$_skills" \
+        | while IFS= read -r _line; do
+            logger -t opencode-sync "$_line"
+        done
+done
 
 exit 0

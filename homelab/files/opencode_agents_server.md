@@ -9,8 +9,9 @@ as the user `agent`, without sudo, inside a systemd sandbox.
   `/home/agent/dev/biocloud-core`. Work in those folders.
 - `/home/agent` is your home folder. Files outside `/home/agent` are read-only.
 - The sandbox hides `/srv`, the k3s files and `/etc/opencode-secrets`.
-- The skills are in `/opt/opencode-skills`. They are read-only. Tracked skills come
-  from the public repository on a daily timer. Some org skills are copied by hand.
+- The skills are in `/opt/opencode-skills` (public) and `/opt/opencode-private-skills`
+  (private). Both are read-only. A daily timer copies them from the main branch of
+  their repositories, so a change reaches you only after the owner merges it.
 
 ### Network
 
@@ -27,11 +28,32 @@ as the user `agent`, without sudo, inside a systemd sandbox.
 
 ### Tokens and git
 
-- The tokens you need are already in your environment: GitLab, Grafana, ArgoCD and the
-  Claude Agent provider. Do not look for other credentials on the machine.
+- The tokens you need are already in your environment: GitLab, GitHub, Codeberg,
+  Grafana, ArgoCD and the Claude Agent provider. Do not look for other credentials on the machine.
 - The GitLab token belongs to the owner's personal account. It can reach every project
   that account can reach, so use it with care.
 - Use `glab` for merge requests. It reads the token from the environment.
+- `GITHUB_TOKEN` reaches one repository only: `github.com/wardgielis/opencode-private-skills`.
+  Use `gh` for its pull requests. Git over HTTPS uses the token through `gh`.
+- `CODEBERG_TOKEN` belongs to the owner's Codeberg account. Git over HTTPS to
+  codeberg.org uses it. Open a pull request with `codeberg-pr "title" body.md`.
+
+### The owner's setup repositories
+
+You can propose changes to the owner's laptop, this server and the OpenCode setup
+through two repositories. Clone each one into `/home/agent/dev` over HTTPS.
+
+- `https://codeberg.org/wardgielis/pyinfra-dev-machine-setup`: the pyinfra deploy of
+  the laptop (`deploy.py`), this server (`homelab/`), the OpenCode config, AGENTS.md
+  and the public skills. It is public, so never commit a secret or an org detail.
+- `https://github.com/wardgielis/opencode-private-skills`: the private skills, in
+  `skills/<name>/SKILL.md`. Org skills go here, not in the public repository.
+
+Load the opencode skill before you change either one. Work on a branch and open a
+pull request. Never push to `main`, and never merge your own pull request, even
+when the token allows it. These repositories define your own config and limits.
+You cannot run a deploy. Say in the pull request what the owner must deploy after
+the merge.
 
 ### Rules for changes
 
