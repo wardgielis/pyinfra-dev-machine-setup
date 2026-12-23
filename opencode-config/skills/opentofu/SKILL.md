@@ -11,7 +11,7 @@ metadata:
 
 OpenTofu is an open-source fork of Terraform. HCL syntax and CLI commands are identical to Terraform with additional OpenTofu-specific features (state encryption, for_each on unknown values, etc.).
 
-**Related skills**: [[opentofu-gitlab-component]] for CI/CD integration; [[naturalis-opentofu]] for Naturalis/arise-biodiversity conventions; [[naturalis-terraform-pitfalls]] for common pitfalls.
+**Related skills**: [[opentofu-gitlab-component]] for CI/CD integration; [[naturalis-opentofu]] for Naturalis conventions; [[naturalis-terraform-pitfalls]] for common pitfalls.
 
 **MCP server available**: `mcp.servers.opentofu` in `files/opencode_config.jsonc` connects to the official OpenTofu MCP server (`https://mcp.opentofu.org/mcp`, hosted, no auth, no local runtime) for live OpenTofu **Registry** lookups — `search-opentofu-registry`, `get-provider-details`, `get-module-details`, `get-resource-docs`, `get-datasource-docs`. Prefer it over guessing provider arguments or module inputs from memory, and over `tofu` CLI registry commands. It is registry-only: it has no plan/apply, no state access, and no workspace management, so anything touching real infrastructure still goes through the CLI below. (It replaced HashiCorp's `terraform-mcp-server`, which queried the HashiCorp registry and dragged in a Docker dependency; this org is OpenTofu-only.)
 

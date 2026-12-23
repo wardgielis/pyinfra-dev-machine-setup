@@ -10,7 +10,7 @@ metadata:
 
 Authentication is managed via `GITLAB_TOKEN` env var or `glab auth login`.
 
-**MCP server available**: `mcp.servers.gitlab` in `files/opencode_config.jsonc` connects to GitLab's official built-in MCP server at `https://gitlab.com/api/v4/mcp` (GA since GitLab 19.5). Authenticate once with `opencode mcp auth gitlab` — it opens a browser OAuth flow and stores the `mcp`-scoped token in `~/.local/share/opencode/mcp-auth.json`. No `.env` entry needed. On GitLab.com the MCP server must be allowed for our top-level group (`naturalis` or `arise-biodiversity`) by a group Owner. **The `glab` token cannot be reused for this** — `/api/v4/mcp` rejects legacy PATs even with `api` scope (403 `insufficient_scope`, `scope: mcp`); only an OAuth `mcp` token or a *fine-grained* PAT with the MCP resource + Execute works. Prefer the MCP for live MR/issue/pipeline state; fall back to `glab` below for anything it doesn't cover.
+**MCP server available**: `mcp.servers.gitlab` in `files/opencode_config.jsonc` connects to GitLab's official built-in MCP server at `https://gitlab.com/api/v4/mcp` (GA since GitLab 19.5). Authenticate once with `opencode mcp auth gitlab` — it opens a browser OAuth flow and stores the `mcp`-scoped token in `~/.local/share/opencode/mcp-auth.json`. No `.env` entry needed. On GitLab.com the MCP server must be allowed for our top-level group (`naturalis`) by a group Owner. **The `glab` token cannot be reused for this** — `/api/v4/mcp` rejects legacy PATs even with `api` scope (403 `insufficient_scope`, `scope: mcp`); only an OAuth `mcp` token or a *fine-grained* PAT with the MCP resource + Execute works. Prefer the MCP for live MR/issue/pipeline state; fall back to `glab` below for anything it doesn't cover.
 
 ## Auto-detection
 
@@ -23,7 +23,7 @@ git remote -v
 - Remote is **any GitLab host** — `gitlab.com` *or* a self-managed instance → use this skill (glab CLI)
 - Remote is `github.com` → use the [[gh-cli]] skill instead
 
-**Our GitLab is `gitlab.com` (SaaS), not self-hosted** — work lives in the `naturalis/*` and `arise-biodiversity/*` top-level groups. The self-managed guidance below is reference material for other instances, not our setup; don't assume a `gitlab.naturalis.io` host exists.
+**Our GitLab is `gitlab.com` (SaaS), not self-hosted** — work lives in the `naturalis/*` top-level group. BioCloud left `arise-biodiversity` in December 2026. The self-managed guidance below is reference material for other instances, not our setup; don't assume a `gitlab.naturalis.io` host exists.
 
 ### Host resolution on self-managed GitLab
 
