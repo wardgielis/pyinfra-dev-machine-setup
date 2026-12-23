@@ -84,5 +84,4 @@ the owner asks for it explicitly in the current conversation. All of these must 
 - The pipeline or checks of the pull request pass, and you merge the head you
   showed the owner. Report the result after the merge.
 
-Never force-push to `main`, also not when asked. If anything is unclear, ask before
-you merge.
+If anything is unclear, ask before you merge.
