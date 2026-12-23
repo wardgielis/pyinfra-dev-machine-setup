@@ -6,8 +6,8 @@ eval "$(/opt/homebrew/bin/brew shellenv)"
 # Load UV if present
 [ -f "$HOME/.local/bin/env" ] && . "$HOME/.local/bin/env"
 
-# Bitwarden SSH agent — only set if the socket exists
-[ -S ~/.bitwarden-ssh-agent.sock ] && export SSH_AUTH_SOCK=~/.bitwarden-ssh-agent.sock
+# Bitwarden SSH agent socket is set in .zshenv (the app container path).
+# Do not override it here: a stale ~/.bitwarden-ssh-agent.sock would win.
 
 # Load secrets (API tokens, keys — not committed to repo)
 [ -f "$HOME/.secrets" ] && . "$HOME/.secrets"
